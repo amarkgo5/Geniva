@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Pocket Tracker Song Builder</title>
+<style>
+body {
+	font-family: system-ui;
+	background-color: #f5f5f7;
+	color: #333;
+	margin: 0;
+	padding: 2rem;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 1.5rem;
+}
+#controls {
+	font-size: 1.2rem;
+	background-color: white;
+	border-radius: .5rem;
+	box-shadow: inset 0 -2px rgba(0,0,0,.1);
+	padding: 1rem;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: .5rem;
+}
+#controls input {
+	font-size: 1.1rem;
+	width: 80%;
+	border-radius: .3rem;
+	background-color: #f9f9fa;
+	color: #6c757d;
+	padding: .4rem;
+	margin-bottom: .2rem;
+	box-shadow: inset 0 -2px rgba(0,0,0,.1);
+}
+#controls button {
+	font-size: 1.3rem;
+	background-color: #007bff;
+	color: white;
+	border-radius: .5rem;
+	padding: .4rem .8rem;
+	cursor: pointer;
+	box-shadow: inset 0 -2px rgba(0,0,0,.1);
+}
+#controls button:hover {
+	background-color: #0062cc;
+}
+#tracker {
+	font-size: 1.1rem;
+	line-height: 1.5;
+	margin-top: .5rem;
+	width: calc(100% - 4rem);
+	border-radius: .3rem;
+	padding: .8rem;
+	box-shadow: inset 0 -2px rgba(0,0,0,.1);
+	background-color: #fff;
+	color: #6c757d;
+}
+#tracker input {
+	font-size: inherit;
+	width: calc(100% - 4rem);
+	border-radius: .3rem;
+	padding: .4rem;
+	box-shadow: inset 0 -2px rgba(0,0,0,.1);
+	background-color: #f9f9fa;
+	color: #6c757d;
+}
+#tracker button {
+	font-size: inherit;
+	width: 4rem;
+	height: 2.5rem;
+	border-radius: .3rem;
+	padding: .4rem;
+	box-shadow: inset 0 -2px rgba(0,0,0,.1);
+	background-color: #f9f9fa;
+	color: #6c757d;
+	cursor: pointer;
+}
+#tracker button:hover {
+	background-color: #f8f8fa;
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+	const controls = document.getElementById('controls');
+	const tracker = document.getElementById('tracker');
+
+	// JSON data
+	let songData = [
+		{ track: "C4", duration: 1 },
+		{ track: "E4", duration: 0.5 },
+		{ track: "G4", duration: 0.75 },
+		{ track: "Bb4", duration: 0.25 }
+	];
+
+	function playNote(track, duration) {
+		const note = document.createElement('span');
+		note.textContent = track;
+		tracker.appendChild(note);
+		setTimeout(() => tracker.removeChild(note), duration * 1000);
+	}
+
+	function addNote() {
+		const input = document.getElementById('note-input').value.trim();
+		if (input.length > 0) {
+			songData.push({ track: input, duration: parseFloat(document.getElementById('duration-input').value) });
+			tracker.innerHTML += `<span>${input}</span>`;
+			document.getElementById('note-input').value = '';
+			document.getElementById('duration-input').value = '';
+		}
+	}
+
+	function removeNote() {
+		const note = tracker.lastChild;
+		if (note) {
+			songData.pop();
+			tracker.removeChild(note);
+		}
+	}
+
+	controls.addEventListener('click', event => {
+		if (event.target.matches('#add-note')) addNote();
+		else if (event.target.matches('#remove-note')) removeNote();
+	});
+
+	document.getElementById('play').addEventListener('click', () => {
+		songData.forEach(({ track, duration }) => playNote(track, duration));
+	});
+});
+</script>
+<body>
+<h1>Pocket Tracker Song Builder</h1>
+<div id="controls">
+<input type="text" id="note-input" placeholder="Enter note...">
+<input type="number" id="duration-input" min="0.1" max="2" step="0.1" value="1">
+<button id="add-note">Add Note</button>
+<button id="remove-note">Remove Last Note</button>
+<button id="play">Play Song</button>
+</div>
+<div id="tracker"></div>
+</body>
+</html>

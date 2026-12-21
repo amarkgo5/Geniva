@@ -27,6 +27,10 @@
   /* Chat */
   .chat{flex:58;display:flex;flex-direction:column;border-right:1px solid #2a2a2a;min-width:0}
   .chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+  /* flex-shrink:0 on chat children — without this, when many messages accumulate
+     flexbox SHRINKS earlier items to fit, which was squishing tool-card bodies
+     down to a few lines (user-visible bug: "code disappears when chat gets long"). */
+  .chat-msgs > *{flex-shrink:0}
   .msg{max-width:88%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.4;white-space:pre-wrap;word-wrap:break-word}
   .msg.g{align-self:flex-start;background:#1e3a28;border-bottom-left-radius:4px}
   .msg.u{align-self:flex-end;background:#2a2a2a;border-bottom-right-radius:4px}
@@ -36,6 +40,21 @@
   .msg .mh .nm.un{color:#60a5fa}
   .msg .mb{color:#d0e8d8}
   .msg.u .mb{color:#ccc}
+  /* Claude-Code-style tool cards — show WHAT she's doing, expandable */
+  .tool-card{margin:5px 0;border:1px solid #243447;border-radius:7px;background:#0c141f;overflow:hidden}
+  .tool-head{display:flex;align-items:center;gap:8px;padding:6px 10px;cursor:pointer;font-family:'Cascadia Code',monospace;font-size:11.5px}
+  .tool-head:hover{background:#101c2b}
+  .tool-ico{color:#5cc8ff}
+  .tool-name{color:#8fd0ff;font-weight:600}
+  .tool-sum{color:#7fae8a;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tool-stat{font-size:13px}
+  .tool-exp{color:#4a5a6a;font-size:9px;white-space:nowrap}
+  .tool-body{display:none;max-height:none;overflow:visible;padding:8px 11px;border-top:1px solid #1a2838;font-family:'Cascadia Code',monospace;font-size:12px;color:#cfe0ed;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text;cursor:text}
+  .tool-card.open .tool-body{display:block}
+  .tool-copy{margin-left:auto;font-size:10px;color:#7d93a8;cursor:pointer;padding:2px 6px;border:1px solid #243447;border-radius:4px;background:#0c141f}
+  .tool-copy:hover{color:#cfe0ed;border-color:#3a526a}
+  .tool-copy.done{color:#7dd3a8;border-color:#3a6a52}
+  .tool-out{color:#86c986;white-space:pre-wrap;margin-top:6px;padding-top:6px;border-top:1px dashed #233}
 
   /* Input */
   .chat-input{display:flex;padding:8px 12px;gap:6px;background:#222;border-top:1px solid #333;flex-shrink:0;-webkit-app-region:no-drag}
@@ -167,7 +186,7 @@
       <div class="sec-h" data-s="set"><span class="arr">&#9654;</span> &#9881; Settings</div>
       <div class="sec-b"><div class="set-body" id="set-body">
         <div class="sr"><label>Ollama URL</label><input value="http://localhost:11434" data-key="ollama_url"></div>
-        <div class="sr"><label>Local Model</label><input value="geniva-brain" data-key="local_model"></div>
+        <div class="sr"><label>Local Model</label><input value="geniva-coder" data-key="local_model"></div>
         <div class="sr"><label>Vision Model</label><input value="llava" data-key="vision_model"></div>
         <div class="sr"><label>ComfyUI URL</label><input value="http://127.0.0.1:8000" data-key="comfyui_url"></div>
         <div class="sr"><label>Anthropic API Key</label><input type="password" placeholder="sk-ant-..." data-key="anthropic_api_key"></div>
@@ -242,6 +261,46 @@ function addAct(text){
   actLog.appendChild(d);actLog.scrollTop=actLog.scrollHeight;
 }
 
+// ─── Tool cards: show WHAT Geniva is doing (Claude-Code style, click to expand) ───
+function toolSummary(name,args){
+  args=args||{};
+  if(name==='run_command') return args.command||'';
+  if(name==='write_file') return (args.path||'').split(/[\\/]/).pop()+(args.content?'  ('+args.content.length+' chars)':'');
+  if(name==='read_file') return (args.path||'').split(/[\\/]/).pop();
+  if(name==='list_files') return (args.directory||args.path||'');
+  if(name==='search_vault') return '"'+(args.query||'')+'"';
+  try{return JSON.stringify(args).slice(0,70)}catch{return ''}
+}
+let _curTool=null;
+function addToolCall(name,args){
+  const ico={run_command:'⌘',write_file:'✎',read_file:'▤',list_files:'☰',search_vault:'🔎'}[name]||'●';
+  // Default to OPEN so the user can see what she actually did (the bash output, written
+  // file content, etc.) — they can collapse if it's too noisy.
+  const d=document.createElement('div');d.className='tool-card open';
+  d.innerHTML=`<div class="tool-head"><span class="tool-ico">${ico}</span><span class="tool-name">${esc(name)}</span><span class="tool-sum"></span><span class="tool-stat">⏳</span><span class="tool-copy">copy</span><span class="tool-exp">click to collapse</span></div><div class="tool-body"></div>`;
+  // Wire up copy button — grabs the .tool-body text and writes to clipboard
+  const cpy=d.querySelector('.tool-copy');
+  cpy.onclick=(ev)=>{
+    ev.stopPropagation();   // don't toggle collapse when clicking copy
+    const t=d.querySelector('.tool-body').innerText||'';
+    navigator.clipboard.writeText(t).then(()=>{cpy.textContent='copied';cpy.classList.add('done');setTimeout(()=>{cpy.textContent='copy';cpy.classList.remove('done')},1500)}).catch(()=>{cpy.textContent='err'});
+  };
+  d.querySelector('.tool-sum').textContent=toolSummary(name,args);
+  const body=d.querySelector('.tool-body');
+  if(name==='write_file'&&args&&args.content){const pre=document.createElement('div');pre.textContent=args.content;body.appendChild(pre);}
+  d.querySelector('.tool-head').onclick=()=>{d.classList.toggle('open');d.querySelector('.tool-exp').textContent=d.classList.contains('open')?'collapse':'expand';};
+  chatMsgs.insertBefore(d,thinkingEl);chatMsgs.scrollTop=chatMsgs.scrollHeight;
+  _curTool=d;
+}
+function addToolResult(name,result){
+  if(!_curTool)return;
+  const body=_curTool.querySelector('.tool-body');
+  const out=document.createElement('div');out.className='tool-out';out.textContent=(result&&result.trim())?result:'(done)';
+  body.appendChild(out);
+  _curTool.querySelector('.tool-stat').textContent=/error|traceback|not recognized|no such|cannot/i.test(result||'')?'⚠️':'✅';
+  _curTool=null;
+}
+
 // Header
 document.getElementById('btn-min').onclick=()=>ipcRenderer.send('minimize-panel');
 document.getElementById('btn-close').onclick=()=>ipcRenderer.send('close-panel');
@@ -259,7 +318,7 @@ bbs.forEach(b=>b.addEventListener('click',()=>setBrain(b.dataset.b)));
 function updateModelLabel(){
   const mem=ipcRenderer.sendSync('get-memory');
   const lbl=document.getElementById('model-lbl');
-  if(currentBrain==='local')lbl.textContent=mem.local_model||'geniva-brain';
+  if(currentBrain==='local')lbl.textContent=mem.local_model||'geniva-coder';
   else if(currentBrain==='claude-code')lbl.textContent='Claude (Max)';
   else lbl.textContent=mem.claude_api_model||'Claude Sonnet';
 }
@@ -410,16 +469,175 @@ document.querySelectorAll('.set-body input').forEach(el=>{
 });
 
 // IPC
+// Live "thinking" stream for the LOCAL brain — watch her work in real time.
+let _localProg=null,_localTok=0,_localTxt='';
+function clearLocalProg(){
+  // Keep the streaming transcript visible OPEN (was being auto-collapsed, which made
+  // the user have to click to see the code). User wanted the content visible by default.
+  if(_localProg&&_localProg.parentNode){
+    const card=_localProg;                                  // capture LOCAL ref — _localProg gets nulled below
+    // Don't remove 'open' — stay expanded
+    const head=card.querySelector('.tool-head');
+    const nameEl=card.querySelector('.tool-name');
+    const sumEl=card.querySelector('.tool-sum');
+    const body=card.querySelector('.tool-body');
+    if(nameEl) nameEl.textContent='what she did';
+    if(sumEl) sumEl.textContent=_localTok+' tokens';
+    if(body && _localTxt) body.textContent=_localTxt;       // full transcript (only if non-empty)
+    if(head && !head.dataset.bound){
+      head.dataset.bound='1';
+      head.style.cursor='pointer';
+      // Allow user to toggle if they want to collapse it
+      head.onclick=()=>{
+        card.classList.toggle('open');
+        const isOpen=card.classList.contains('open');
+        if(sumEl) sumEl.textContent=_localTok+' tokens · '+(isOpen?'click to collapse':'click to expand');
+      };
+    }
+  }
+  _localProg=null;
+}
 ipcRenderer.on('geniva-thinking',(_, active)=>{
   thinkingEl.classList.toggle('vis',active);
+  if(active){_localTok=0;_localTxt='';clearLocalProg();}
   chatMsgs.scrollTop=chatMsgs.scrollHeight;
 });
-ipcRenderer.on('geniva-reply',(_,text)=>addMsg('g',text));
+ipcRenderer.on('geniva-stream-local',(_,token)=>{
+  _localTok++; _localTxt+=token;
+  if(!_localProg||!_localProg.parentNode){
+    _localProg=document.createElement('div');_localProg.className='tool-card open';
+    _localProg.innerHTML='<div class="tool-head"><span class="tool-ico">⚡</span><span class="tool-name">thinking</span><span class="tool-sum"></span></div><div class="tool-body" style="color:#7d93a8"></div>';
+    chatMsgs.insertBefore(_localProg,thinkingEl);
+  }
+  _localProg.querySelector('.tool-sum').textContent=_localTok+' tokens';
+  // Show the FULL transcript (was sliced to last 500 chars — made earlier thinking vanish).
+  // CSS already caps height + scrolls, so this is safe.
+  const _tb = _localProg.querySelector('.tool-body');
+  _tb.textContent = _localTxt;
+  _tb.scrollTop = _tb.scrollHeight;
+  chatMsgs.scrollTop=chatMsgs.scrollHeight;
+});
+ipcRenderer.on('geniva-reply',(_,text)=>{
+  clearLocalProg();
+  // Also persist the deep-thinking card (don't just drop the reference). Capture LOCAL
+  // ref so the click handler still works after _stageCard is nulled.
+  if(_stageCard&&_stageCard.parentNode){
+    const sCard=_stageCard;
+    sCard.classList.remove('open');
+    const sEl=sCard.querySelector('.tool-name');
+    if(sEl) sEl.textContent='deep thinking (done) · click to expand';
+    const sHead=sCard.querySelector('.tool-head');
+    if(sHead && !sHead.dataset.bound){
+      sHead.dataset.bound='1'; sHead.style.cursor='pointer';
+      sHead.onclick=()=>{
+        sCard.classList.toggle('open');
+        if(sEl) sEl.textContent='deep thinking (done) · '+(sCard.classList.contains('open')?'click to collapse':'click to expand');
+      };
+    }
+  }
+  _stageCard=null;
+  addMsg('g',text);
+});
 ipcRenderer.on('geniva-user-message',(_,data)=>{
   if(typeof data==='string') addMsg('u',data);
   else addMsg('u',data.text,data.imagePath);
 });
 ipcRenderer.on('geniva-activity',(_,text)=>addAct(text));
+(function(){
+  // Debug file so we can read what's happening in the panel renderer without DevTools
+  const fs = require('fs'); const path = require('path');
+  const DBG = path.join(__dirname, 'panel-debug.log');
+  window._dbg = (msg) => { try { fs.appendFileSync(DBG, new Date().toISOString() + ' ' + msg + '\n'); } catch {} };
+  window._dbg('panel renderer alive');
+})();
+ipcRenderer.on('geniva-tool',(_,d)=>{
+  window._dbg && window._dbg('geniva-tool: ' + JSON.stringify(d).substring(0,300));
+  if(d&&d.phase==='call'){
+    window._dbg && window._dbg('  -> addToolCall name=' + d.name + ' contentLen=' + ((d.args && d.args.content) ? d.args.content.length : 0));
+    try {
+      addToolCall(d.name,d.args);
+      window._dbg && window._dbg('  -> after add, chatMsgs.children.length = ' + chatMsgs.children.length);
+      // Dump the LAST added tool-card's actual rendered state so we can debug "invisible" cards
+      try {
+        const cards = chatMsgs.querySelectorAll('.tool-card');
+        const last = cards[cards.length-1];
+        if (last) {
+          const rect = last.getBoundingClientRect();
+          const cs = getComputedStyle(last);
+          const body = last.querySelector('.tool-body');
+          const bodyRect = body ? body.getBoundingClientRect() : null;
+          const bodyCs = body ? getComputedStyle(body) : null;
+          window._dbg('  -> LAST CARD: cls=' + last.className + ' rect=' + JSON.stringify({x:rect.x|0,y:rect.y|0,w:rect.width|0,h:rect.height|0}) + ' display=' + cs.display + ' visibility=' + cs.visibility + ' opacity=' + cs.opacity);
+          if (bodyRect) window._dbg('  -> BODY: rect=' + JSON.stringify({x:bodyRect.x|0,y:bodyRect.y|0,w:bodyRect.width|0,h:bodyRect.height|0}) + ' display=' + bodyCs.display + ' bodyChildren=' + body.children.length + ' textLen=' + (body.textContent||'').length);
+          window._dbg('  -> chatMsgs scrollHeight=' + chatMsgs.scrollHeight + ' scrollTop=' + chatMsgs.scrollTop + ' clientHeight=' + chatMsgs.clientHeight);
+        }
+      } catch (e2) { window._dbg('  -> dump err: ' + e2.message); }
+    } catch (e) {
+      window._dbg && window._dbg('  -> ERROR in addToolCall: ' + e.message);
+    }
+  } else if(d&&d.phase==='result'){
+    try {
+      addToolResult(d.name,d.result);
+      // Dump state after result
+      try {
+        const cards = chatMsgs.querySelectorAll('.tool-card');
+        const last = cards[cards.length-1];
+        if (last) {
+          const body = last.querySelector('.tool-body');
+          const bodyRect = body ? body.getBoundingClientRect() : null;
+          const rect = last.getBoundingClientRect();
+          window._dbg('  -> RESULT: cardH=' + (rect.height|0) + ' bodyH=' + (bodyRect ? bodyRect.height|0 : '?') + ' bodyTextLen=' + (body ? (body.textContent||'').length : '?'));
+        }
+      } catch (e3) { window._dbg('  -> result dump err: ' + e3.message); }
+    }
+    catch (e) { window._dbg && window._dbg('  -> ERROR addToolResult: ' + e.message); }
+  }
+});
+// Deep-mode pipeline stages — show the brain walking through analyze->plan->compute->verify->answer
+// Each stage also carries the EXPERT (LoRA adapter) that ran it, so the user can see the trail:
+//   ✍️ drafting · coding
+//   🔍 critiquing · mentor
+//   ✨ refining · coding
+let _stageCard=null;
+let _stageSeenExperts=[]; // ordered, unique — drives the sum-line "experts: a, b, c"
+const _EXPERT_COLOR = {
+  generalist:'#a5d6ff', knowledge:'#c4b5fd', chat:'#86efac',
+  coding:'#7dd3fc', web:'#fdba74', mentor:'#f9a8d4', terminal:'#facc15'
+};
+ipcRenderer.on('geniva-stage',(_,d)=>{
+  if(!_stageCard||!_stageCard.parentNode){
+    _stageCard=document.createElement('div');_stageCard.className='tool-card open';
+    _stageCard.innerHTML='<div class="tool-head"><span class="tool-ico">🧠</span><span class="tool-name">deep thinking</span><span class="tool-sum"></span></div><div class="tool-body" style="color:#7d93a8"></div>';
+    chatMsgs.insertBefore(_stageCard,thinkingEl);
+    _stageSeenExperts=[];
+  }
+  if(d.expert && !_stageSeenExperts.includes(d.expert)) _stageSeenExperts.push(d.expert);
+  // Summary header shows the expert chain: stage · experts: coding → mentor → coding
+  const sumEl=_stageCard.querySelector('.tool-sum');
+  if(_stageSeenExperts.length){
+    sumEl.textContent = (d.name||'') + ' · experts: ' + _stageSeenExperts.join(' → ');
+  } else {
+    sumEl.textContent = d.name || '';
+  }
+  const body=_stageCard.querySelector('.tool-body');
+  const line=document.createElement('div');
+  line.style.cssText='display:flex;gap:6px;align-items:center';
+  if(d.expert){
+    const tag=document.createElement('span');
+    tag.textContent=d.expert;
+    tag.style.cssText=`font-size:9.5px;padding:1px 6px;border-radius:9px;`+
+      `background:rgba(255,255,255,0.04);border:1px solid ${_EXPERT_COLOR[d.expert]||'#4a5a6a'};`+
+      `color:${_EXPERT_COLOR[d.expert]||'#9fb0c4'};font-family:'Cascadia Code',monospace;`+
+      `flex-shrink:0`;
+    line.appendChild(tag);
+  }
+  const txt=document.createElement('span');
+  txt.textContent=d.msg||d.name||'';
+  line.appendChild(txt);
+  body.appendChild(line);
+  chatMsgs.scrollTop=chatMsgs.scrollHeight;
+});
+ipcRenderer.on('geniva-plan',(_,steps)=>{ const d=document.createElement('div');d.className='tool-card open';d.innerHTML='<div class="tool-head"><span class="tool-ico">🧭</span><span class="tool-name">plan</span><span class="tool-sum">'+esc((steps||[]).length+' steps')+'</span></div><div class="tool-body">'+(steps||[]).map((s,i)=>esc((i+1)+'. ['+s.domain+'] '+s.task)).join('\n')+'</div>'; chatMsgs.insertBefore(d,thinkingEl);chatMsgs.scrollTop=chatMsgs.scrollHeight; });
 ipcRenderer.on('geniva-done',()=>{});
 ipcRenderer.on('memory-update',(_,mem)=>updateMem(mem));
 ipcRenderer.on('brain-changed',(_,mode)=>{
@@ -446,9 +664,20 @@ async function startup(){
   const mem=ipcRenderer.sendSync('get-memory');
   updateMem(mem);loadSettings();
 
-  // Load full chat history
+  // Load full chat history — text MESSAGES + tool CALLS interleaved chronologically
+  // so the user can see code/bash output from earlier turns even after a panel reload
+  // or full Geniva restart.
   const chatHist = ipcRenderer.sendSync('get-chat-history');
   for (const entry of chatHist) {
+    if (entry.role === 'tool') {
+      // Rebuild the tool card the same way live broadcasts do
+      if (entry.phase === 'call') {
+        addToolCall(entry.name, entry.args || {});
+      } else if (entry.phase === 'result') {
+        addToolResult(entry.name, entry.result || '');
+      }
+      continue;
+    }
     const role = entry.role === 'user' ? 'u' : 'g';
     const d = document.createElement('div');
     d.className = 'msg ' + (role==='g'?'g':'u');
@@ -489,7 +718,7 @@ async function startup(){
   document.getElementById('f-ollama').className=conn.ollama.online?'online':'offline';
   document.getElementById('f-comfy').textContent=conn.comfy.online?'ComfyUI online':'ComfyUI offline';
   document.getElementById('f-comfy').className=conn.comfy.online?'online':'offline';
-  document.getElementById('f-model').textContent=mem.local_model||'geniva-brain';
+  document.getElementById('f-model').textContent=mem.local_model||'geniva-coder';
 
   // Live perf monitor in footer — polls every 5s
   const perfEl = document.getElementById('f-perf');

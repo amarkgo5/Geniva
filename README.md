@@ -4,6 +4,12 @@ A floating desktop AI agent that lives on your screen as an animated fairy. She 
 
 ![Geniva](geniva-animated.gif)
 
+> **Note on the local brain:** This README documents the portable **Ollama** setup so anyone can
+> run Geniva. The author's live build instead runs a custom **llama.cpp engine** (`geniva_server.py`
+> on `127.0.0.1:11500`) serving **Qwen2.5-3B-Instruct + LoRA experts**, with a 14B as a lazy deep
+> fallback. The Electron app talks to whichever local engine answers on the configured
+> `geniva_engine_url` / Ollama URL, so both paths work.
+
 ## Features
 
 - **Three AI Brains** — Local (Ollama), Claude Code CLI, Claude API
@@ -143,6 +149,21 @@ curl http://127.0.0.1:3945/chat
 # Check performance metrics
 curl http://127.0.0.1:3945/perf
 ```
+
+### Securing the debug API
+
+The server binds to `127.0.0.1` (local machine only). The `/task` endpoint can run
+shell commands, so to require auth, save a `debug_token` in memory (Settings panel or
+`save-memory-key`). Once set, `/task` and `/brain` require it:
+
+```bash
+curl -X POST http://127.0.0.1:3945/task \
+  -H "Content-Type: application/json" \
+  -H "x-geniva-token: YOUR_TOKEN" \
+  -d '{"message":"hello"}'
+```
+
+If no `debug_token` is set, the endpoints stay open (backward compatible).
 
 ## License
 

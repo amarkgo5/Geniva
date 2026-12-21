@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Pokémon Blue</title>
+<style>
+body {
+	font-family: system-ui;
+	background-color: #0d1116;
+	color: white;
+	text-align: center;
+	margin-top: 5vh;
+}
+canvas {
+	display: block;
+	border-radius: .3rem;
+	box-shadow: inset rgba(255,255,255,.3) 0 -.1rem;
+	background-color: #1b242c;
+	cursor: pointer;
+	transition: box-shadow .2s ease-out;
+}
+canvas:hover {
+	box-shadow: inset rgba(255,255,255,.6) 0 -.1rem;
+}
+#controls {
+	font-size: 1.3rem;
+	margin-top: 2vh;
+	color: #fff;
+	text-shadow: -1px -1px 0 rgba(0,0,0,.4);
+}
+#tutorial {
+	background-color: #1b242c;
+	border-radius: .5rem;
+	padding: 1rem;
+	box-shadow: inset rgba(255,255,255,.3) 0 -.1rem;
+	color: white;
+	font-size: 1.2rem;
+	text-align: left;
+	margin-top: 4vh;
+}
+#tutorial h1 {
+	font-weight: bold;
+	margin-bottom: .5rem;
+}
+#tutorial p {
+	line-height: 1.6rem;
+	margin-bottom: .3rem;
+}
+#menu {
+	background-color: #1b242c;
+	border-radius: .5rem;
+	padding: 1rem;
+	box-shadow: inset rgba(255,255,255,.3) 0 -.1rem;
+	color: white;
+	font-size: 1.2rem;
+	text-align: left;
+	margin-top: 4vh;
+}
+#menu h1 {
+	font-weight: bold;
+	margin-bottom: .5rem;
+}
+#menu p {
+	line-height: 1.6rem;
+	margin-bottom: .3rem;
+}
+button {
+	background-color: #0d1116;
+	color: white;
+	border-radius: .3rem;
+	padding: .4rem .8rem;
+	font-size: 1rem;
+	cursor: pointer;
+	box-shadow: inset rgba(255,255,255,.3) 0 -.1rem;
+	transition: box-shadow .2s ease-out;
+}
+button:hover {
+	box-shadow: inset rgba(255,255,255,.6) 0 -.1rem;
+}
+#menu button {
+	margin-top: 1rem;
+}
+#controls button {
+	margin-top: 3vh;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game" width="480" height="720"></canvas>
+
+<div id="controls">
+<button onclick="startGame()">Start Game</button>
+</div>
+
+<div id="tutorial">
+<h1>Tutorial</h1>
+<p>Swipe left or right to move.</p>
+<p>Catch wild Pokémon by tapping them.</p>
+<p>Battle other trainers using your team.</p>
+<p>Save progress in the menu.</p>
+</div>
+
+<div id="menu">
+<button onclick="saveGame()">Save Game</button>
+<button onclick="loadGame()">Load Game</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let playerX = 10;
+let playerY = 340;
+
+function drawPlayer() {
+	ctx.fillStyle = "#ffcc66";
+	ctx.fillRect(playerX, playerY, 50, 70);
+}
+
+function startGame() {
+	canvas.addEventListener("touchmove", movePlayer);
+
+	function movePlayer(event) {
+		const touch = event.touches[0];
+		playerX += touch.clientX - canvas.offsetLeft;
+		playerY += touch.clientY - canvas.offsetTop;
+
+		if (playerX < 0) playerX = 0;
+		else if (playerX > canvas.width - 50) playerX = canvas.width - 50;
+	}
+
+	drawPlayer();
+}
+
+function drawTile(x, y) {
+	ctx.fillStyle = "#1b242c";
+	ctx.fillRect(x * 32, y * 32, 32, 32);
+}
+
+function drawWildPokemon() {
+	const wildX = Math.floor(Math.random() * (canvas.width / 32)) * 32;
+	const wildY = canvas.height - 70;
+
+	drawTile(wildX, wildY);
+
+	ctx.fillStyle = "#ffcc66";
+	ctx.fillRect(wildX + 15, wildY - 40, 20, 20);
+}
+
+function drawBattle() {
+	// Battle logic goes here
+}
+
+function saveGame() {
+	localStorage.setItem("gameState", JSON.stringify({
+		playerX,
+		playerY,
+	}));
+	alert("Saved game progress!");
+}
+
+function loadGame() {
+	const saved = localStorage.getItem("gameState");
+	if (saved) {
+		const { playerX, playerY } = JSON.parse(saved);
+		playerX = playerX;
+		playerY = playerY;
+		drawPlayer();
+	} else alert("No saved game found.");
+}
+
+window.addEventListener("touchstart", startGame);
+
+setInterval(() => {
+	drawTile(playerX / 32, playerY / 32);
+	drawPlayer();
+
+	if (Math.random() < 0.1) drawWildPokemon();
+}, 50);
+
+document.getElementById("controls").addEventListener("click", e => {
+	e.preventDefault();
+	const button = e.target;
+	button.style.boxShadow = "inset rgba(255,255,255,.6) 0 -.1rem";
+	setTimeout(() => button.style.boxShadow = "", 300);
+});
+</script>
+
+</body>
+</html>
